@@ -8,6 +8,7 @@ export interface VNPayConfig {
   url: string;
   token: string;
   merchantId: string;
+  idSafeAuth: string;
 }
 
 const VN_DAY = new Intl.DateTimeFormat("en-CA", {
@@ -51,7 +52,7 @@ export class VNpayApiClient {
       toDate: range.toDate,
       showSocketComponent: false,
       pagination: {
-        current: pageIndex ,
+        current: pageIndex,
         pageSize: pageSize,
       },
     };
@@ -60,6 +61,7 @@ export class VNpayApiClient {
       "Content-Type": "application/json",
       MerchantId: this.cfg.merchantId,
       Authorization: `Bearer ${this.cfg.token}`,
+      idsafeauth: `Bearer ${this.cfg.idSafeAuth}`,
     };
     const res = await fetch(
       `${this.cfg.url}?page=${pageIndex}&size=${pageSize}`,
@@ -70,6 +72,7 @@ export class VNpayApiClient {
           "Content-Type": "application/json",
           MerchantId: this.cfg.merchantId,
           Authorization: `Bearer ${this.cfg.token}`,
+          idsafeauth: `Bearer ${this.cfg.idSafeAuth}`,
         },
         body: JSON.stringify({
           typeSearch: 1,
@@ -82,7 +85,7 @@ export class VNpayApiClient {
           toDate: range.toDate,
           showSocketComponent: false,
           pagination: {
-            current: pageIndex ,
+            current: pageIndex,
             pageSize: pageSize,
           },
         }),

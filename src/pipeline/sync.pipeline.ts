@@ -34,6 +34,7 @@ export async function fetchVNPayRows(cfg: Config): Promise<Cell[][]> {
     url: cfg.VNPAY_BASE_URL,
     token: cfg.VNPAY_TOKEN,
     merchantId: cfg.VNPAY_MERCHANT_ID,
+    idSafeAuth:cfg.ID_SAFE_AUTH_VNPAY
   });
   const to = new Date();
   const from = new Date();
@@ -85,6 +86,7 @@ export async function buildVNPAYSync(cfg: Config): Promise<UpsertStats> {
     url: cfg.VNPAY_BASE_URL,
     token: cfg.VNPAY_TOKEN,
     merchantId: cfg.VNPAY_MERCHANT_ID,
+    idSafeAuth:cfg.ID_SAFE_AUTH_VNPAY
   });
   const from = new Date();
   const to = new Date();

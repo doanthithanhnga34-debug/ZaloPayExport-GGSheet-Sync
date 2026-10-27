@@ -20,6 +20,7 @@ const schema = z.object({
   GSHEET_ID: z.string().min(1),
   GSHEET_ZP_TAB: z.string().default("Zalopay"),
   GSHEET_VN_TAB: z.string().default("VNPay"),
+  ID_SAFE_AUTH_VNPAY:z.string(),
   GSHEET_TEST_TAB: z.string().default("Test"),
 
   WORK_DIR: z.string().default("./.work"),

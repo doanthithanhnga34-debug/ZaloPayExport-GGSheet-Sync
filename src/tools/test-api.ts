@@ -23,7 +23,8 @@ const config = loadConfig()
 const client  = new VNpayApiClient({
   url:config.VNPAY_BASE_URL!,
   token:config.VNPAY_TOKEN!,
-  merchantId:config.VNPAY_MERCHANT_ID!
+  merchantId:config.VNPAY_MERCHANT_ID!,
+  idSafeAuth:config.ID_SAFE_AUTH_VNPAY
 })
 const to = new Date();
 const from = new Date();
