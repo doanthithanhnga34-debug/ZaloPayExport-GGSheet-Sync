@@ -8,6 +8,8 @@ import { mapTranslog, ZALOPAY_SCHEMA } from "../processing/zalopay/mapper.js";
 import { Cell, toRow } from "../schema/schema.js";
 import { VNpayApiClient } from "../services/api/vnpay/vnpay.service.js";
 import { mapTrans, VNPAY_SCHEMA } from "../processing/vnpay/mapper.js";
+import { AMISApiClient } from "../services/api/amis/amis.service.js";
+import { AMIS_SCHEMA, mapAmis } from "../processing/amis/mapper.js";
 
 export async function fetchZaloPayRows(cfg: Config): Promise<Cell[][]> {
   const api = new ZalopayApiClient({
@@ -68,7 +70,7 @@ export async function buildZalopaySync(cfg: Config): Promise<UpsertStats> {
   const matrix = unique.map((t) => toRow(ZALOPAY_SCHEMA, mapTranslog(t)));
 
   const sheet = new SheetClient(
-    cfg.GSHEET_ID,
+    cfg.GSHEET_BANK_ID,
     cfg.GSHEET_ZP_TAB,
     ZALOPAY_SCHEMA,
   );
@@ -99,7 +101,7 @@ export async function buildVNPAYSync(cfg: Config): Promise<UpsertStats> {
   const matrix = unique.map((t) => toRow(VNPAY_SCHEMA, mapTrans(t)));
 
   const sheet = new SheetClient(
-    cfg.GSHEET_ID,
+    cfg.GSHEET_BANK_ID,
     cfg.GSHEET_VN_TAB,
     VNPAY_SCHEMA,
   );
@@ -109,3 +111,4 @@ export async function buildVNPAYSync(cfg: Config): Promise<UpsertStats> {
   log.info("run successfully", { ...stats });
   return stats;
 }
+

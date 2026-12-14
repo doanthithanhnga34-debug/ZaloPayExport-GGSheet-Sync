@@ -6,6 +6,7 @@ export interface ColumnDef{
     key:string;
     header:String;
     type:'text' | 'number' | 'datetime';
+    numberFormat?: string;
 }
 
 export interface TabSchema{

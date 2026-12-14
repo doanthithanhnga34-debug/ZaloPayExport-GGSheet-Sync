@@ -9,7 +9,7 @@ node_modules/
 .env
 dist
 .work
-src/credentials/googlesheet.json
+src/credentials/
 deploy/*
 .gcloudignore
 Dockerfile

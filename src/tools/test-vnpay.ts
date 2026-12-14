@@ -23,6 +23,6 @@ const unique =[...new Map(translogs.map((t)=>[t.id,t])).values()];
 log.info('Fetch trans', {fetched:translogs.length,unique:unique.length});
 const matrix = unique.map((t)=> toRow(VNPAY_SCHEMA, mapTrans(t)));
 
-const sheet = new SheetClient(config.GSHEET_ID, config.GSHEET_TEST_TAB,VNPAY_SCHEMA);
+const sheet = new SheetClient(config.GSHEET_BANK_ID, config.GSHEET_TEST_TAB,VNPAY_SCHEMA);
 const stats = await withRetry('write to gg sheet', config.MAX_RETRIES,()=> sheet.upsert(matrix));
 log.info('run successfully',{...stats})

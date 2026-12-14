@@ -15,3 +15,11 @@ export class OtpRequiredError extends SyncError {}
 export class DownloadError extends SyncError {}
 
 export class DataValidationError extends SyncError {}
+
+
+export class AmisAuthError extends Error {
+  constructor(public readonly status: number) {
+    super(`[AMIS_AUTH_ERROR] HTTP ${status}`);
+    this.name = "AmisAuthError";
+  }
+}

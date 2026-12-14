@@ -58,7 +58,7 @@ function wrapError(e: unknown): SyncError {
   }
   if (status === 404) {
     return new SyncError(
-      `Không tìm thấy Google Sheet (404). Kiểm tra lại GSHEET_ID. Chi tiết: ${msg}`,
+      `Không tìm thấy Google Sheet (404). Kiểm tra lại GSHEET_BANK_ID. Chi tiết: ${msg}`,
       { cause: e },
     );
   }
@@ -77,13 +77,36 @@ export class SheetClient {
     private readonly schema:TabSchema
   ) {}
 
-  private getApi(): sheets_v4.Sheets {
-    if (!this.api) {
-      const auth = new google.auth.GoogleAuth({ scopes: SCOPES });
-      this.api = google.sheets({ version: "v4", auth });
-    }
-    return this.api;
+  // private getApi(): sheets_v4.Sheets {
+  //   if (!this.api) {
+  //     const auth = new google.auth.GoogleAuth({ scopes: SCOPES });
+  //     this.api = google.sheets({ version: "v4", auth });
+  //   }
+  //   return this.api;
+  // }
+
+private async getApi(): Promise<sheets_v4.Sheets> {
+  if (!this.api) {
+    const auth = new google.auth.GoogleAuth({
+      scopes: SCOPES,
+    });
+
+    const client = await auth.getClient();
+
+    const { token } = await client.getAccessToken();
+
+    log.info("[GOOGLE_AUTH_RESULT]", {
+      authenticated: Boolean(token),
+    });
+
+    this.api = google.sheets({
+      version: "v4",
+      auth,
+    });
   }
+
+  return this.api;
+}
 
   private async ensureTab(api: sheets_v4.Sheets): Promise<number> {
     const meta = await api.spreadsheets.get({
@@ -116,7 +139,7 @@ export class SheetClient {
             {
               repeatCell: {
                 range: { sheetId: tabId, startRowIndex: 1, startColumnIndex: idx, endColumnIndex: idx + 1 },
-                cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: NUMBER_PATTERN } } },
+                cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern:  c.numberFormat ?? NUMBER_PATTERN} } },
                 fields: 'userEnteredFormat.numberFormat',
               },
             },
@@ -135,7 +158,7 @@ export class SheetClient {
     const idPos = this.schema.columns.findIndex((c) => c.key === this.schema.idKey)
     const createdPos = this.schema.columns.findIndex((c)=> c.key === this.schema.sortKey);
     try{
-        const api = this.getApi();
+        const api = await this.getApi();
         const tabId = await this.ensureTab(api);
         await this.applyNumberFormats(api, tabId);
         const res= await api.spreadsheets.values.get({

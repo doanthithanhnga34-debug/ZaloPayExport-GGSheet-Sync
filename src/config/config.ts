@@ -4,12 +4,16 @@ import fs from "node:fs";
 import path from "node:path";
 
 const schema = z.object({
+  LOOKBACK_DAYS: z.string(),
+  WORK_DIR: z.string().default("./.work"),
+  LOG_LEVEL: z.enum(["debug", "info", "warning", "error"]).default("info"),
+  LOG_FORMAT: z.enum(["json", "text"]).default("json"),
+  MAX_RETRIES: z.coerce.number().int().min(1).default(3),
+
   ZP_API_URL: z.string().default("https://mc.zalopay.vn/homepage/index.html"),
   ZP_TOKEN: z.string(),
   ZP_APP_ID: z.string().default("15847_P451468"),
   ZP_TIMEOUT_MS: z.coerce.number().int().default(60000),
-  
-  LOOKBACK_DAYS: z.string().default("2"),
 
   VNPAY_MERCHANT_ID: z.string().default("145308"),
   VNPAY_TOKEN: z.string(),
@@ -17,16 +21,30 @@ const schema = z.object({
     .string()
     .default("https://doitac.vnpay.vn/mcview-backoffice/transaction/search"),
 
-  GSHEET_ID: z.string().min(1),
+  GSHEET_BANK_ID: z.string().min(1),
   GSHEET_ZP_TAB: z.string().default("Zalopay"),
   GSHEET_VN_TAB: z.string().default("VNPay"),
-  ID_SAFE_AUTH_VNPAY:z.string(),
+  ID_SAFE_AUTH_VNPAY: z.string(),
   GSHEET_TEST_TAB: z.string().default("Test"),
 
-  WORK_DIR: z.string().default("./.work"),
-  LOG_LEVEL: z.enum(["debug", "info", "warning", "error"]).default("info"),
-  LOG_FORMAT: z.enum(["json", "text"]).default("json"),
-  MAX_RETRIES: z.coerce.number().int().min(1).default(3),
+  GSHEET_AMIS_ID: z.string().min(1),
+  GSHEET_AMIS_TAB: z.string().default("Sổ chi tiết mua hàng"),
+  AMIS_BASE_URL: z.string().default("https://actapp.misa.vn"),
+  AMIS_TOKEN: z.string(),
+  AMIS_TENANT_ID: z.string(),
+  AMIS_TENANT_CODE: z.string(),
+  AMIS_DATABASE_ID: z.string(),
+  AMIS_USER_ID: z.string(),
+  AMIS_BRANCH_ID: z.string(),
+  AMIS_LANGUAGE: z.string(),
+  AMIS_INCLUDE_DEPENDENT_BRANCH: z.string(),
+  AMIS_SESSIONID: z.string(),
+  AMIS_DB_TYPE: z.string(),
+  AMIS_AUTH_TYPE: z.string(),
+  AMIS_AMIS_SESSION_ID: z.string(),
+  AMIS_REPORT_ID:z.string(),
+  AMIS_X_DEVICE:z.string(),
+  AMIS_SESSION_KEY:z.string()
 });
 
 export type Config = z.infer<typeof schema> & {
