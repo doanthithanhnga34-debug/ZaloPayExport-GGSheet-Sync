@@ -4,7 +4,6 @@ import { SyncError, TransientError } from "../../error.js";
 import { log } from "../../logger.js";
 import { Cell, TabSchema } from "../../schema/schema.js";
 
-
 const SCOPES = ["https://www.googleapis.com/auth/spreadsheets"];
 const TRANSIENT_STATUS = new Set([429, 500, 502, 503, 504]);
 const NETWORK_CODES = new Set([
@@ -13,7 +12,7 @@ const NETWORK_CODES = new Set([
   "ENOTFOUND",
   "EAI_AGAIN",
 ]);
-const NUMBER_PATTERN = '#,##0';
+const NUMBER_PATTERN = "#,##0";
 
 function colLetter(n: number): string {
   let s = "";
@@ -74,7 +73,7 @@ export class SheetClient {
   constructor(
     private readonly sheetId: string,
     private readonly tab: string,
-    private readonly schema:TabSchema
+    private readonly schema: TabSchema,
   ) {}
 
   // private getApi(): sheets_v4.Sheets {
@@ -85,28 +84,28 @@ export class SheetClient {
   //   return this.api;
   // }
 
-private async getApi(): Promise<sheets_v4.Sheets> {
-  if (!this.api) {
-    const auth = new google.auth.GoogleAuth({
-      scopes: SCOPES,
-    });
+  private async getApi(): Promise<sheets_v4.Sheets> {
+    if (!this.api) {
+      const auth = new google.auth.GoogleAuth({
+        scopes: SCOPES,
+      });
 
-    const client = await auth.getClient();
+      const client = await auth.getClient();
 
-    const { token } = await client.getAccessToken();
+      const { token } = await client.getAccessToken();
 
-    log.info("[GOOGLE_AUTH_RESULT]", {
-      authenticated: Boolean(token),
-    });
+      log.info("[GOOGLE_AUTH_RESULT]", {
+        authenticated: Boolean(token),
+      });
 
-    this.api = google.sheets({
-      version: "v4",
-      auth,
-    });
+      this.api = google.sheets({
+        version: "v4",
+        auth,
+      });
+    }
+
+    return this.api;
   }
-
-  return this.api;
-}
 
   private async ensureTab(api: sheets_v4.Sheets): Promise<number> {
     const meta = await api.spreadsheets.get({
@@ -131,136 +130,230 @@ private async getApi(): Promise<sheets_v4.Sheets> {
     log.info("created new tab", { tab: this.tab });
     return createdId;
   }
-  
-  private async applyNumberFormats(api: sheets_v4.Sheets, tabId: number): Promise<void> {
-    const requests: sheets_v4.Schema$Request[] = this.schema.columns.flatMap((c, idx) =>
-      c.type === 'number'
-        ? [
-            {
-              repeatCell: {
-                range: { sheetId: tabId, startRowIndex: 1, startColumnIndex: idx, endColumnIndex: idx + 1 },
-                cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern:  c.numberFormat ?? NUMBER_PATTERN} } },
-                fields: 'userEnteredFormat.numberFormat',
-              },
+
+  private async applyNumberFormats(
+    api: sheets_v4.Sheets,
+    tabId: number,
+  ): Promise<void> {
+    const requests: sheets_v4.Schema$Request[] = [];
+
+    for (const [idx, c] of this.schema.columns.entries()) {
+      let numberFormat: sheets_v4.Schema$NumberFormat;
+
+      switch (c.type) {
+        case "number":
+          numberFormat = {
+            type: "NUMBER",
+            pattern: c.numberFormat ?? NUMBER_PATTERN,
+          };
+          break;
+
+        case "text":
+          numberFormat = {
+            type: "TEXT",
+            pattern: "@",
+          };
+          break;
+
+        default:
+          continue;
+      }
+
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId: tabId,
+            startRowIndex: 1,
+            startColumnIndex: idx,
+            endColumnIndex: idx + 1,
+          },
+          cell: {
+            userEnteredFormat: {
+              numberFormat,
             },
-          ]
-        : [],
-    );
+          },
+          fields: "userEnteredFormat.numberFormat",
+        },
+      });
+    }
+
     if (requests.length === 0) return;
-    await api.spreadsheets.batchUpdate({ spreadsheetId: this.sheetId, requestBody: { requests } });
+
+    await api.spreadsheets.batchUpdate({
+      spreadsheetId: this.sheetId,
+      requestBody: { requests },
+    });
   }
 
   async upsert(matrix: Cell[][]): Promise<UpsertStats> {
     const headers = this.schema.columns.map((c) => c.header);
     if (matrix.length === 0) return { inserted: 0, updated: 0, unchanged: 0 };
-    const last = colLetter(headers.length);;
+    const last = colLetter(headers.length);
     const q = `${this.tab}`;
-    const idPos = this.schema.columns.findIndex((c) => c.key === this.schema.idKey)
-    const createdPos = this.schema.columns.findIndex((c)=> c.key === this.schema.sortKey);
-    try{
-        const api = await this.getApi();
-        const tabId = await this.ensureTab(api);
-        await this.applyNumberFormats(api, tabId);
-        const res= await api.spreadsheets.values.get({
-            spreadsheetId:this.sheetId,
-            range:`${q}!A:${last}`,
-            valueRenderOption:'UNFORMATTED_VALUE'
-        })
-        const values : unknown[][]= res.data.values ?? [];
+    const idPos = this.schema.columns.findIndex(
+      (c) => c.key === this.schema.idKey,
+    );
+    const createdPos = this.schema.columns.findIndex(
+      (c) => c.key === this.schema.sortKey,
+    );
+    try {
+      const api = await this.getApi();
+      const tabId = await this.ensureTab(api);
+      await this.applyNumberFormats(api, tabId);
+      const res = await api.spreadsheets.values.get({
+        spreadsheetId: this.sheetId,
+        range: `${q}!A:${last}`,
+        valueRenderOption: "UNFORMATTED_VALUE",
+      });
+      const values: unknown[][] = res.data.values ?? [];
 
-        if(values.length === 0){
-            await api.spreadsheets.values.update({
-                spreadsheetId:this.sheetId,
-                range:`${q}!A1`,
-                valueInputOption:'RAW',
-                requestBody:{values:[headers]}
-            });
-            values.push([...headers]);
-            log.info('Wrote headers of sheets')
-        }
-        if(JSON.stringify(values[0]) !== JSON.stringify(headers)){
-            throw new SyncError(`Headers on sheet is not match with config: ${JSON.stringify(values[0])}`)
-        }
-//         const norm = (s: unknown) =>
-//   String(s ?? '').normalize('NFC').replace(/\u00a0/g, ' ').trim();
-// const sheetHeaders: unknown[] = values[0] ?? [];
-// const diffs: string[] = [];
-// for (let i = 0; i < Math.max(headers.length, sheetHeaders.length); i++) {
-//   const a = headers[i] ?? '';
-//   const b = String(sheetHeaders[i] ?? '');
-//   if (a !== b) {
-//     const kind = norm(a) === norm(b) ? 'chỉ khác Unicode/khoảng trắng' : 'khác nội dung';
-//     diffs.push(
-//       `cột ${i + 1}: schema=${JSON.stringify(a)} (${[...a].length} ký tự) | sheet=${JSON.stringify(b)} (${[...b].length} ký tự) → ${kind}`,
-//     );
-//   }
-// }
-// if (diffs.length > 0) {
-//   const real = diffs.some((d) => d.endsWith('khác nội dung'));
-//   if (real) throw new SyncError(`Tiêu đề trên Sheet không khớp schema:\n${diffs.join('\n')}`);
-//   log.info('Tiêu đề chỉ khác Unicode/khoảng trắng, bỏ qua', { diffs });
-// }
-
-
-        const existing = new Map<string,{rowNo:number, row:unknown[]}>();
-        values.slice(1).forEach((row,i) =>{
-            const id = String(row[idPos] ?? '');
-            if(id) existing.set(id,{rowNo:i+2,row});
+      if (values.length === 0) {
+        await api.spreadsheets.values.update({
+          spreadsheetId: this.sheetId,
+          range: `${q}!A1`,
+          valueInputOption: "RAW",
+          requestBody: { values: [headers] },
         });
-        const newRows :Cell[][] =[];
-        const updates:{range:string, values:Cell[][]}[] = [];
-        let unchanged = 0;
+        values.push([...headers]);
+        log.info("Wrote headers of sheets");
+      }
+      if (JSON.stringify(values[0]) !== JSON.stringify(headers)) {
+        throw new SyncError(
+          `Headers on sheet is not match with config: ${JSON.stringify(values[0])}`,
+        );
+      }
+      //         const norm = (s: unknown) =>
+      //   String(s ?? '').normalize('NFC').replace(/\u00a0/g, ' ').trim();
+      // const sheetHeaders: unknown[] = values[0] ?? [];
+      // const diffs: string[] = [];
+      // for (let i = 0; i < Math.max(headers.length, sheetHeaders.length); i++) {
+      //   const a = headers[i] ?? '';
+      //   const b = String(sheetHeaders[i] ?? '');
+      //   if (a !== b) {
+      //     const kind = norm(a) === norm(b) ? 'chỉ khác Unicode/khoảng trắng' : 'khác nội dung';
+      //     diffs.push(
+      //       `cột ${i + 1}: schema=${JSON.stringify(a)} (${[...a].length} ký tự) | sheet=${JSON.stringify(b)} (${[...b].length} ký tự) → ${kind}`,
+      //     );
+      //   }
+      // }
+      // if (diffs.length > 0) {
+      //   const real = diffs.some((d) => d.endsWith('khác nội dung'));
+      //   if (real) throw new SyncError(`Tiêu đề trên Sheet không khớp schema:\n${diffs.join('\n')}`);
+      //   log.info('Tiêu đề chỉ khác Unicode/khoảng trắng, bỏ qua', { diffs });
+      // }
 
-        for(const rec of matrix){
-            const found = existing.get(String(rec[idPos]));
-            if(!found){
-                newRows.push(rec);
-                continue;
-            }
-            const same = rec.every((v,k)=> String(found.row[k] ?? '') === String(v ?? ''));
-            if(same){
-                unchanged++
-            }else{
-                updates.push({range:`${q}!A${found.rowNo}:${last}${found.rowNo}`, values:[rec]})
-            }
+      const existing = new Map<string, { rowNo: number; row: unknown[] }>();
+      values.slice(1).forEach((row, i) => {
+        const id = String(row[idPos] ?? "");
+        if (id) existing.set(id, { rowNo: i + 2, row });
+      });
+      const newRows: Cell[][] = [];
+      const updates: { range: string; values: Cell[][] }[] = [];
+      let unchanged = 0;
+
+      // for(const rec of matrix){
+      //     const found = existing.get(String(rec[idPos]));
+      //     if(!found){
+      //         newRows.push(rec);
+      //         continue;
+      //     }
+      //     const same = rec.every((v,k)=> String(found.row[k] ?? '') === String(v ?? ''));
+      //     if(same){
+      //         unchanged++
+      //     }else{
+      //         updates.push({range:`${q}!A${found.rowNo}:${last}${found.rowNo}`, values:[rec]})
+      //     }
+      // }
+
+      for (const rec of matrix) {
+        const found = existing.get(String(rec[idPos]));
+
+        if (!found) {
+          newRows.push(rec);
+          continue;
         }
 
-        for(const data of chunk(updates,500)){
-          await api.spreadsheets.values.batchUpdate({
-            spreadsheetId:this.sheetId,
-            requestBody:{valueInputOption:'RAW', data}
-          })
-        }
+        const effectiveRow: Cell[] = rec.map((value, index) => {
+          const column = this.schema.columns[index];
 
-        if(newRows.length> 0){
-          newRows.sort((a,b) => sortKeyOf(b[createdPos]).localeCompare(sortKeyOf(a[createdPos])));
-          await api.spreadsheets.batchUpdate({
-            spreadsheetId:this.sheetId,
-            requestBody:{
-              requests:[
-                {
-                  insertDimension:{
-                    range:{sheetId:tabId, dimension:'ROWS',startIndex:1, endIndex:1+newRows.length},
-                    inheritFromBefore:false
+          if (column.writeOnce) {
+            const previousValue = found.row[index];
 
-                  }
-                }
-              ]
+            if (
+              typeof previousValue === "string" ||
+              typeof previousValue === "number"
+            ) {
+              return previousValue;
             }
-          });
-          await api.spreadsheets.values.update({
-            spreadsheetId:this.sheetId,
-            range:`${q}!A2`,
-            valueInputOption:'RAW',
-            requestBody:{values:newRows}
-          })
+
+            return "";
+          }
+
+          return value;
+        });
+
+        const same = effectiveRow.every(
+          (value, index) =>
+            String(found.row[index] ?? "") === String(value ?? ""),
+        );
+
+        if (same) {
+          unchanged++;
+          continue;
         }
-        const stats:UpsertStats={inserted:newRows.length,updated:updates.length,unchanged};
-        log.info('Sync to Gg sheet', {...stats});
-        return stats;
-    }catch(e){
-      if(e instanceof SyncError) throw e;
-      throw wrapError(e)
+
+        updates.push({
+          range: `${q}!A${found.rowNo}:${last}${found.rowNo}`,
+          values: [effectiveRow],
+        });
+      }
+
+      for (const data of chunk(updates, 500)) {
+        await api.spreadsheets.values.batchUpdate({
+          spreadsheetId: this.sheetId,
+          requestBody: { valueInputOption: "RAW", data },
+        });
+      }
+
+      if (newRows.length > 0) {
+        newRows.sort((a, b) =>
+          sortKeyOf(b[createdPos]).localeCompare(sortKeyOf(a[createdPos])),
+        );
+        await api.spreadsheets.batchUpdate({
+          spreadsheetId: this.sheetId,
+          requestBody: {
+            requests: [
+              {
+                insertDimension: {
+                  range: {
+                    sheetId: tabId,
+                    dimension: "ROWS",
+                    startIndex: 1,
+                    endIndex: 1 + newRows.length,
+                  },
+                  inheritFromBefore: false,
+                },
+              },
+            ],
+          },
+        });
+        await api.spreadsheets.values.update({
+          spreadsheetId: this.sheetId,
+          range: `${q}!A2`,
+          valueInputOption: "RAW",
+          requestBody: { values: newRows },
+        });
+      }
+      const stats: UpsertStats = {
+        inserted: newRows.length,
+        updated: updates.length,
+        unchanged,
+      };
+      log.info("Sync to Gg sheet", { ...stats });
+      return stats;
+    } catch (e) {
+      if (e instanceof SyncError) throw e;
+      throw wrapError(e);
     }
   }
 }

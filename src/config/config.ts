@@ -44,7 +44,7 @@ const schema = z.object({
   AMIS_AMIS_SESSION_ID: z.string(),
   AMIS_REPORT_ID:z.string(),
   AMIS_X_DEVICE:z.string(),
-  AMIS_SESSION_KEY:z.string()
+  AMIS_SESSION_KEY:z.string(),
 });
 
 export type Config = z.infer<typeof schema> & {

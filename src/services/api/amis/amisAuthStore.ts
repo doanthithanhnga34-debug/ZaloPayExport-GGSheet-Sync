@@ -13,12 +13,6 @@ export async function loadAuth(): Promise<AmisAuthState | null> {
 
   const credentials = await auth.getCredentials();
 
-  console.log("[FIRESTORE_AUTH_DEBUG]", {
-    credentialPath: process.env.GOOGLE_APPLICATION_CREDENTIALS,
-    clientEmail: credentials.client_email,
-    projectId: await auth.getProjectId(),
-  });
-
   const snapshot = await authRef.get();
 
   if (!snapshot.exists) {

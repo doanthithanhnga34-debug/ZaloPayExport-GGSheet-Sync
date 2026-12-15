@@ -56,8 +56,13 @@ main().catch((error: unknown) => {
   process.exitCode = 1;
 });
 
+// const amisCfg = {
+//   url: cfg.AMIS_BASE_URL,
+//   token:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWlkIjoiMzU3ZWRlZDAtODA4NC00MDVhLTkyZjEtMzZhNGI4YjBmMGM3IiwidWlkIjoiN2NiNGE4MTctNTQ5YS00MTJiLThlZDEtNmZmZGFlYmE1NWVjIiwidW5hIjoidHJpbmgudHJhbmxldXllbkBnbWFpbC5jb20iLCJhdXQiOiIwIiwidWVtIjoidHJpbmgudHJhbmxldXllbkBnbWFpbC5jb20iLCJuYmYiOjE3OTczMDE0NzksImV4cCI6MTc5NzM4NzkwOSwiaWF0IjoxNzk3MzAxNDc5LCJpc3MiOiJNSVNBSlNDIn0.hgd0j5A3Ekh5pViu6i0HXamzuM7qDJ_Y7vImXbIgRTQ'
+// }
 
+// const data= new AMISApiClient(amisCfg)
+// const result = await data.fetchInvAllPage(100);
 
-// const token = await getAccessToken();
+// console.log('all inventory',result[0])
 
-// console.log(token);

@@ -46,3 +46,14 @@ export interface AmisResponse {
     Total: number;
   };
 }
+
+export interface AmisInventoryDetailResponse{
+  inventory_item_code:string;
+  closing_quantity:number;
+}
+export interface AmisInventoryRespone{
+  Success:string;
+  Data:{
+    PageData:AmisInventoryDetailResponse[]
+  }
+}

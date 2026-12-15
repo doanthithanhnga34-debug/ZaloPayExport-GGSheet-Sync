@@ -1,13 +1,14 @@
-
 import { loadConfig } from "../../../config/config.js";
 import { Buffer } from "node:buffer";
 import { getCurrentMonthRange } from "../../../utils/date.helper.js";
 import {
+  AmisInventoryDetailResponse,
+  AmisInventoryRespone,
   AmisPurchaseDetailsResponse,
   AmisResponse,
 } from "../../../types/amis.type.js";
-import { getAuth} from "../../../auth/amis/refreshToken.service.js";
-import { AmisAuthError } from "../../../error.js";;
+import { getAuth } from "../../../auth/amis/refreshToken.service.js";
+import { AmisAuthError } from "../../../error.js";
 export interface AMISConfig {
   url: string;
   token: string;
@@ -51,6 +52,7 @@ function buildParameters({
 export class AMISApiClient {
   constructor(private readonly cfg: AMISConfig) {}
 
+  // fetch api report
   async fetchPage(pageIndex: number, pageSize: number): Promise<AmisResponse> {
     const auth = await getAuth();
     const xMisaContext = {
@@ -131,7 +133,7 @@ export class AMISApiClient {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
-        Authorization: `Bearer ${ auth.accessToken}`,
+        Authorization: `Bearer ${auth.accessToken}`,
         "X-MISA-Context": JSON.stringify(xMisaContext),
       },
       body: JSON.stringify(body),
@@ -139,15 +141,15 @@ export class AMISApiClient {
 
     const responseText = await res.text();
 
-    if ( res.status === 403) {
+    if (res.status === 403) {
       throw new Error(
         `[AMIS_AUTH_ERROR] HTTP ${res.status} - Kiểm tra quyền truy cập và phiên đăng nhập`,
       );
     }
 
     if (res.status === 401) {
-  throw new AmisAuthError(res.status);
-}
+      throw new AmisAuthError(res.status);
+    }
 
     if (!res.ok) {
       throw new Error(
@@ -199,6 +201,104 @@ export class AMISApiClient {
       totalFetched: all.length,
     });
 
+    return all;
+  }
+
+  // fetch api inventory
+
+  async fetchInvPage(
+    pageIndex: number,
+    pageSize: number,
+  ): Promise<AmisInventoryRespone> {
+    const auth = await getAuth();
+    const body = JSON.stringify({
+      stockItemState: -1,
+      isPostToManagementBook: 0,
+      isIncludeDependentBranch: true,
+      isFilter: false,
+      isOnlyData: true,
+      sort: '[{"property":"inventory_item_code","desc":false}]',
+      pageIndex: pageIndex,
+      pageSize: pageSize,
+      useSp: false,
+      view: "view_di_inventory_item",
+      summaryColumns: ",closing_amount",
+      dataType: "di_inventory_item",
+      isGetTotal: true,
+      is_filter_branch: false,
+      current_branch: config.AMIS_BRANCH_ID,
+      is_multi_branch: false,
+      is_dependent: true,
+      loadMode: 2,
+    });
+
+    const url = config.AMIS_BASE_URL + "/g2/api/db/v1/list/get_data";
+    const xContext = JSON.stringify({
+      TenantId: config.AMIS_TENANT_ID,
+      TenantCode: config.AMIS_TENANT_CODE,
+      DatabaseId: config.AMIS_DATABASE_ID,
+      BranchId: config.AMIS_BRANCH_ID,
+      WorkingBook: 0,
+      Language: "vi",
+      IncludeDependentBranch: "true",
+      SessionId: auth.sessionId,
+      DBType: 1,
+      AuthType: 0,
+      AmisSessionId: auth.amisSessionId,
+      HasAgent: false,
+      UserType: 1,
+      art: 1,
+      UserId: config.AMIS_USER_ID,
+      isc: false,
+      IsCorpV2: false,
+      WorkMode: 0,
+    });
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Accept: "application/json, text/plain, */*",
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Content-Type": "application/json",
+        "X-Device": config.AMIS_X_DEVICE,
+        "X-MISA-Context": xContext,
+      },
+      body: body,
+    });
+    const responseText = await res.text();
+
+    if (res.status === 403) {
+      throw new Error(
+        `[AMIS_AUTH_ERROR] HTTP ${res.status} - Kiểm tra quyền truy cập và phiên đăng nhập`,
+      );
+    }
+
+    if (res.status === 401) {
+      throw new AmisAuthError(res.status);
+    }
+
+    if (!res.ok) {
+      throw new Error(
+        `[AMIS_API_ERROR] HTTP ${res.status} - ${responseText.slice(0, 1000)}`,
+      );
+    }
+
+    const data = JSON.parse(responseText) as AmisInventoryRespone;
+
+    return data;
+  }
+
+  async fetchInvAllPage(pageSize:number): Promise<AmisInventoryDetailResponse[]>{
+    let pageIndex = 1;
+    const all = [];
+    while(true){
+      const data = await this.fetchInvPage(pageIndex, pageSize);
+
+      if(data.Data.PageData.length === 0){
+        break;
+      }
+      all.push(...data.Data.PageData)
+         pageIndex++;
+    }
     return all;
   }
 }

@@ -7,12 +7,13 @@ export interface ColumnDef{
     header:String;
     type:'text' | 'number' | 'datetime';
     numberFormat?: string;
+     writeOnce?: boolean;
 }
 
 export interface TabSchema{
     columns:ColumnDef[];
     idKey:string;
-    sortKey:string
+    sortKey:string;
 }
 
 export type RecordByKey = Record<string,Cell>
