@@ -76,36 +76,62 @@ export class SheetClient {
     private readonly schema: TabSchema,
   ) {}
 
-  // private getApi(): sheets_v4.Sheets {
+  // private async getApi(): Promise<sheets_v4.Sheets> {
   //   if (!this.api) {
-  //     const auth = new google.auth.GoogleAuth({ scopes: SCOPES });
-  //     this.api = google.sheets({ version: "v4", auth });
+  //     const auth = new google.auth.GoogleAuth({
+  //       scopes: SCOPES,
+  //     });
+
+  //     const client = await auth.getClient();
+
+  //     const { token } = await client.getAccessToken();
+
+  //     log.info("[GOOGLE_AUTH_RESULT]", {
+  //       authenticated: Boolean(token),
+  //     });
+
+  //     this.api = google.sheets({
+  //       version: "v4",
+  //       auth,
+  //     });
   //   }
+
   //   return this.api;
   // }
-
   private async getApi(): Promise<sheets_v4.Sheets> {
-    if (!this.api) {
-      const auth = new google.auth.GoogleAuth({
-        scopes: SCOPES,
-      });
+  if (!this.api) {
+    const credentialsPath =
+      process.env.GOOGLE_APPLICATION_CREDENTIALS;
 
-      const client = await auth.getClient();
+    const auth = new google.auth.GoogleAuth({
+      scopes: SCOPES,
 
-      const { token } = await client.getAccessToken();
+      ...(credentialsPath
+        ? { keyFilename: credentialsPath }
+        : {}),
+    });
 
-      log.info("[GOOGLE_AUTH_RESULT]", {
-        authenticated: Boolean(token),
-      });
+    const client = await auth.getClient();
+    const credentials = await auth.getCredentials();
+    const { token } = await client.getAccessToken();
 
-      this.api = google.sheets({
-        version: "v4",
-        auth,
-      });
-    }
+    log.info("[GOOGLE_AUTH_RESULT]", {
+      authenticated: Boolean(token),
+      credentialsPath: credentialsPath ?? "ADC",
+      serviceAccount: credentials.client_email,
+      clientType: client.constructor.name,
+      scopes: SCOPES,
+      tab: this.tab,
+    });
 
-    return this.api;
+    this.api = google.sheets({
+      version: "v4",
+      auth,
+    });
   }
+
+  return this.api;
+}
 
   private async ensureTab(api: sheets_v4.Sheets): Promise<number> {
     const meta = await api.spreadsheets.get({

@@ -15,3 +15,8 @@ deploy/*
 Dockerfile
 playwright.config.js
 .dockerignore
+.env.*
+!.env.example
+amis.local.yaml
+zalopay.local.yaml
+vnpay.local.yaml

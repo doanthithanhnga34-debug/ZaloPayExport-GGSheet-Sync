@@ -1,17 +1,18 @@
-
 import { keyof } from "zod";
 import { loadConfig } from "./config/config.js";
 import { log, setupLogger } from "./logger.js";
 import { buildAmisSync } from "./pipeline/amis/sync.pipeline.js";
-import { buildVNPAYSync, buildZalopaySync} from "./pipeline/sync.pipeline.js";
-import { AMISApiClient, decodeMisaParameters } from "./services/api/amis/amis.service.js";
+import { buildVNPAYSync, buildZalopaySync } from "./pipeline/sync.pipeline.js";
+import {
+  AMISApiClient,
+  decodeMisaParameters,
+} from "./services/api/amis/amis.service.js";
 import { getAccessToken } from "./auth/amis/refreshToken.service.js";
-
-
+import { configGoogleCredentials } from "./services/sheet/googleauth.js";
 
 const cfg = loadConfig();
 
-setupLogger({level:cfg.LOG_LEVEL, fmt:cfg.LOG_FORMAT});
+setupLogger({ level: cfg.LOG_LEVEL, fmt: cfg.LOG_FORMAT });
 
 const tasks = {
   zalopay: () => buildZalopaySync(cfg),
@@ -20,8 +21,8 @@ const tasks = {
 };
 
 type TaskName = keyof typeof tasks;
-function isTaskName(value:string) :value is TaskName{
-  return Object.hasOwn(tasks, value)
+function isTaskName(value: string): value is TaskName {
+  return Object.hasOwn(tasks, value);
 }
 async function main(): Promise<void> {
   const taskName = process.env.SYNC_TASK?.trim().toLowerCase();
@@ -29,10 +30,10 @@ async function main(): Promise<void> {
   if (!taskName || !isTaskName(taskName)) {
     throw new Error(
       `Invalid SYNC_TASK: ${taskName}. ` +
-      `Available tasks: ${Object.keys(tasks).join(", ")}`,
+        `Available tasks: ${Object.keys(tasks).join(", ")}`,
     );
   }
-
+  configGoogleCredentials(taskName);
   log.info("[JOB_STARTED]", {
     job: taskName,
   });
@@ -65,4 +66,3 @@ main().catch((error: unknown) => {
 // const result = await data.fetchInvAllPage(100);
 
 // console.log('all inventory',result[0])
-
