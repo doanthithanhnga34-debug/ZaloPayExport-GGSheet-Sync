@@ -21,7 +21,7 @@ import { formatAmisInvoiceGroups } from "../../services/api/amis/amis.formater.j
 
 export async function fetchAmisRows(cfg: Config): Promise<Cell[][]> {
   const url =
-    cfg.AMIS_BASE_URL + "/g2/api/report/v1/report/dynamic/v2/paging_filter";
+    cfg.AMIS_BASE_URL + cfg.AMIS_FILTER_REPORT;
   configureAuth(
     createRefreshToken({
       baseUrl: cfg.AMIS_BASE_URL,
@@ -42,6 +42,7 @@ export async function fetchAmisRows(cfg: Config): Promise<Cell[][]> {
     cfg.MAX_RETRIES,
     () => api.fetchAll(100),
   );
+
   const inventoryItems = await withRetry(
     "Fetch AMIS inventory",
     cfg.MAX_RETRIES,
@@ -93,6 +94,5 @@ export async function buildAmisSync(cfg: Config): Promise<UpsertStats> {
     ...stats,
     durationMs: Date.now() - startedAt,
   });
-
   return stats;
 }
