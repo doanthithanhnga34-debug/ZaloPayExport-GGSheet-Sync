@@ -99,39 +99,36 @@ export class SheetClient {
   //   return this.api;
   // }
   private async getApi(): Promise<sheets_v4.Sheets> {
-  if (!this.api) {
-    const credentialsPath =
-      process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    if (!this.api) {
+      const credentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
 
-    const auth = new google.auth.GoogleAuth({
-      scopes: SCOPES,
+      const auth = new google.auth.GoogleAuth({
+        scopes: SCOPES,
 
-      ...(credentialsPath
-        ? { keyFilename: credentialsPath }
-        : {}),
-    });
+        ...(credentialsPath ? { keyFilename: credentialsPath } : {}),
+      });
 
-    const client = await auth.getClient();
-    const credentials = await auth.getCredentials();
-    const { token } = await client.getAccessToken();
+      const client = await auth.getClient();
+      const credentials = await auth.getCredentials();
+      const { token } = await client.getAccessToken();
 
-    log.info("[GOOGLE_AUTH_RESULT]", {
-      authenticated: Boolean(token),
-      credentialsPath: credentialsPath ?? "ADC",
-      serviceAccount: credentials.client_email,
-      clientType: client.constructor.name,
-      scopes: SCOPES,
-      tab: this.tab,
-    });
+      log.info("[GOOGLE_AUTH_RESULT]", {
+        authenticated: Boolean(token),
+        credentialsPath: credentialsPath ?? "ADC",
+        serviceAccount: credentials.client_email,
+        clientType: client.constructor.name,
+        scopes: SCOPES,
+        tab: this.tab,
+      });
 
-    this.api = google.sheets({
-      version: "v4",
-      auth,
-    });
+      this.api = google.sheets({
+        version: "v4",
+        auth,
+      });
+    }
+
+    return this.api;
   }
-
-  return this.api;
-}
 
   private async ensureTab(api: sheets_v4.Sheets): Promise<number> {
     const meta = await api.spreadsheets.get({
@@ -377,6 +374,76 @@ export class SheetClient {
       };
       log.info("Sync to Gg sheet", { ...stats });
       return stats;
+    } catch (e) {
+      if (e instanceof SyncError) throw e;
+      throw wrapError(e);
+    }
+  }
+
+  async readRows(): Promise<unknown[][]> {
+    try {
+      const api = await this.getApi();
+
+      const last = colLetter(this.schema.columns.length);
+      const q = `'${this.tab.replace(/'/g, "''")}'`;
+
+      const res = await api.spreadsheets.values.get({
+        spreadsheetId: this.sheetId,
+        range: `${q}!A:${last}`,
+        valueRenderOption: "UNFORMATTED_VALUE",
+      });
+
+      return res.data.values ?? [];
+    } catch (e) {
+      if (e instanceof SyncError) throw e;
+      throw wrapError(e);
+    }
+  }
+  async deleteRows(rowNumbers: number[]): Promise<number> {
+    const rows = [...new Set(rowNumbers)];
+
+    if (rows.some((row) => !Number.isInteger(row) || row < 2)) {
+      throw new SyncError("Invalid row numbers");
+    }
+
+    if (rows.length === 0) return 0;
+
+    // Xóa từ dưới lên để tránh lệch vị trí dòng
+    rows.sort((a, b) => b - a);
+
+    try {
+      const api = await this.getApi();
+
+      const meta = await api.spreadsheets.get({
+        spreadsheetId: this.sheetId,
+        fields: "sheets.properties(sheetId,title)",
+      });
+
+      const tabId = meta.data.sheets?.find(
+        (s) => s.properties?.title === this.tab,
+      )?.properties?.sheetId;
+
+      if (tabId == null) {
+        throw new SyncError(`Tab not found: ${this.tab}`);
+      }
+
+      const requests: sheets_v4.Schema$Request[] = rows.map((rowNo) => ({
+        deleteDimension: {
+          range: {
+            sheetId: tabId,
+            dimension: "ROWS",
+            startIndex: rowNo - 1,
+            endIndex: rowNo,
+          },
+        },
+      }));
+
+      await api.spreadsheets.batchUpdate({
+        spreadsheetId: this.sheetId,
+        requestBody: { requests },
+      });
+
+      return rows.length;
     } catch (e) {
       if (e instanceof SyncError) throw e;
       throw wrapError(e);

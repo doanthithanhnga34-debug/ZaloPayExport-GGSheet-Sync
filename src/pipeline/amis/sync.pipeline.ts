@@ -20,8 +20,7 @@ import {
 import { formatAmisInvoiceGroups } from "../../services/api/amis/amis.formater.js";
 
 export async function fetchAmisRows(cfg: Config): Promise<Cell[][]> {
-  const url =
-    cfg.AMIS_BASE_URL + cfg.AMIS_FILTER_REPORT;
+  const url = cfg.AMIS_BASE_URL + cfg.AMIS_FILTER_REPORT;
   configureAuth(
     createRefreshToken({
       baseUrl: cfg.AMIS_BASE_URL,
@@ -79,7 +78,6 @@ export async function buildAmisSync(cfg: Config): Promise<UpsertStats> {
   const startedAt = Date.now();
   log.info("[AMIS_SYNC_STARTED]");
   const matrix = await fetchAmisRows(cfg);
-
   const sheet = new SheetClient(
     cfg.GSHEET_AMIS_ID,
     cfg.GSHEET_AMIS_TAB,

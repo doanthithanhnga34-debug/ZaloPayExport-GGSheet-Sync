@@ -29,11 +29,12 @@ purchase_ledger_id:string;
   inv_no: string;
   inventory_item_code: string;
   inventory_item_name: string;
+  account_object_name:string;
   purchase_quantity: number;
   unit_price: number;
   purchase_amount: number;
   discount_amount: number;
-  main_unit_name:string;
+  unit_name:string;
 }
 
 export interface AmisResponse {

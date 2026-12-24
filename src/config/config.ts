@@ -30,7 +30,9 @@ const schema = z.object({
   GSHEET_AMIS_ID: z.string().min(1),
   GSHEET_AMIS_TAB: z.string().default("Sổ chi tiết mua hàng"),
   AMIS_BASE_URL: z.string().default("https://actapp.misa.vn"),
-  AMIS_FILTER_REPORT:z.string().default('/g1/api/report/v1/report/dynamic/v2/paging_filter'),
+  AMIS_FILTER_REPORT: z
+    .string()
+    .default("/g1/api/report/v1/report/dynamic/v2/paging_filter"),
   AMIS_TOKEN: z.string(),
   AMIS_TENANT_ID: z.string(),
   AMIS_TENANT_CODE: z.string(),
@@ -43,9 +45,10 @@ const schema = z.object({
   AMIS_DB_TYPE: z.string(),
   AMIS_AUTH_TYPE: z.string(),
   AMIS_AMIS_SESSION_ID: z.string(),
-  AMIS_REPORT_ID:z.string(),
-  AMIS_X_DEVICE:z.string(),
-  AMIS_SESSION_KEY:z.string(),
+  AMIS_REPORT_ID: z.string(),
+  AMIS_X_DEVICE: z.string(),
+  AMIS_SESSION_KEY: z.string(),
+  AMIS_BACKUP_BUCKET: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof schema> & {

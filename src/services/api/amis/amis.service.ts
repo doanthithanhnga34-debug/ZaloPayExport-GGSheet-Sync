@@ -125,7 +125,7 @@ export class AMISApiClient {
       pageSize: pageSize,
       useSp: false,
       columns:
-        '[{"field":"posted_date","formula":null,"dataformat":14},{"field":"reftype","formula":null,"dataformat":12},{"field":"refdate","formula":null,"dataformat":14},{"field":"refno","formula":null,"dataformat":12},{"field":"inv_date","formula":null,"dataformat":14},{"field":"inv_no","formula":null,"dataformat":12},{"field":"inventory_item_code","formula":null,"dataformat":12},{"field":"inventory_item_name","formula":null,"dataformat":12},{"field":"unit_name","formula":null,"dataformat":12},{"field":"purchase_quantity","formula":null,"dataformat":11},{"field":"unit_price","formula":null,"dataformat":1},{"field":"purchase_amount","formula":null,"dataformat":2},{"field":"discount_amount","formula":null,"dataformat":2},{"field":"return_quantity","formula":null,"dataformat":11},{"field":"return_amount","formula":null,"dataformat":2},{"field":"reduce_amount","formula":null,"dataformat":2}]',
+        '[{\"field\":\"posted_date\",\"dataformat\":14},{\"field\":\"reftype\",\"dataformat\":12},{\"field\":\"refdate\",\"dataformat\":14},{\"field\":\"refno\",\"dataformat\":12},{\"field\":\"inv_date\",\"dataformat\":14},{\"field\":\"inv_no\",\"dataformat\":12},{\"field\":\"inventory_item_code\",\"dataformat\":12},{\"field\":\"inventory_item_name\",\"dataformat\":12},{\"field\":\"unit_name\",\"dataformat\":12},{\"field\":\"purchase_quantity\",\"dataformat\":11},{\"field\":\"unit_price\",\"dataformat\":1},{\"field\":\"purchase_amount\",\"dataformat\":2},{\"field\":\"discount_amount\",\"dataformat\":2},{\"field\":\"return_quantity\",\"dataformat\":11},{\"field\":\"return_amount\",\"dataformat\":2},{\"field\":\"reduce_amount\",\"dataformat\":2}]',
     };
 
     const res = await fetch(this.cfg.url, {
@@ -162,47 +162,63 @@ export class AMISApiClient {
     return data;
   }
 
-  async fetchAll(pageSize = 100): Promise<AmisPurchaseDetailsResponse[]> {
-    const firstPage = await this.fetchPage(1, pageSize);
+  async fetchAll(
+  pageSize = 100,
+): Promise<AmisPurchaseDetailsResponse[]> {
+  const firstPage = await this.fetchPageWithRetry(
+    1,
+    pageSize,
+  );
 
-    const total = firstPage.Data.Total;
-    const totalPages = Math.ceil(total / pageSize);
+  const total = firstPage.Data.Total;
+  const totalPages = Math.ceil(total / pageSize);
 
-    const all: AmisPurchaseDetailsResponse[] = [...firstPage.Data.PageData];
+  const all: AmisPurchaseDetailsResponse[] = [
+    ...firstPage.Data.PageData,
+  ];
 
-    console.log("[AMIS_FETCH_START]", {
-      total,
+  console.log("[AMIS_FETCH_START]", {
+    total,
+    pageSize,
+    totalPages,
+  });
+
+  for (let page = 2; page <= totalPages; page++) {
+    const response = await this.fetchPageWithRetry(
+      page,
       pageSize,
-      totalPages,
-    });
+    );
 
-    for (let page = 2; page <= totalPages; page++) {
-      const response = await this.fetchPage(page, pageSize);
-
-      const pageData = response.Data.PageData;
-
-      all.push(...pageData);
-
-      console.log("[AMIS_FETCH_PAGE]", {
-        page,
-        totalPages,
-        fetched: pageData.length,
-        totalFetched: all.length,
-      });
-    }
-
-    if (all.length !== total) {
+    if (response.Data.Total !== total) {
       throw new Error(
-        `[AMIS_FETCH_ERROR] Expected ${total}, received ${all.length}`,
+        "[AMIS_FETCH_ERROR] Total changed during pagination",
       );
     }
 
-    console.log("[AMIS_FETCH_COMPLETED]", {
+    const pageData = response.Data.PageData;
+
+    all.push(...pageData);
+
+    console.log("[AMIS_FETCH_PAGE]", {
+      page,
+      totalPages,
+      fetched: pageData.length,
       totalFetched: all.length,
     });
-
-    return all;
   }
+
+  if (all.length !== total) {
+    throw new Error(
+      `[AMIS_FETCH_ERROR] Expected ${total}, received ${all.length}`,
+    );
+  }
+
+  console.log("[AMIS_FETCH_COMPLETED]", {
+    totalFetched: all.length,
+  });
+
+  return all;
+}
 
   // fetch api inventory
 
@@ -287,18 +303,71 @@ export class AMISApiClient {
     return data;
   }
 
-  async fetchInvAllPage(pageSize:number): Promise<AmisInventoryDetailResponse[]>{
+  async fetchInvAllPage(
+    pageSize: number,
+  ): Promise<AmisInventoryDetailResponse[]> {
     let pageIndex = 1;
     const all = [];
-    while(true){
+    while (true) {
       const data = await this.fetchInvPage(pageIndex, pageSize);
 
-      if(data.Data.PageData.length === 0){
+      if (data.Data.PageData.length === 0) {
         break;
       }
-      all.push(...data.Data.PageData)
-         pageIndex++;
+      all.push(...data.Data.PageData);
+      pageIndex++;
     }
     return all;
   }
+
+  private async fetchPageWithRetry(
+  pageIndex: number,
+  pageSize: number,
+  maxAttempts = 3,
+): Promise<AmisResponse> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const response = await this.fetchPage(pageIndex, pageSize);
+
+    const total = response?.Data?.Total;
+    const pageData = response?.Data?.PageData;
+
+    const isValid =
+      typeof total === "number" &&
+      Number.isInteger(total) &&
+      total >= 0 &&
+      Array.isArray(pageData) &&
+      pageData.length === Math.min(
+        pageSize,
+        Math.max(0, total - (pageIndex - 1) * pageSize),
+      );
+
+    if (isValid) {
+      return response;
+    }
+
+    console.warn("[AMIS_PAGE_NOT_READY]", {
+      pageIndex,
+      attempt,
+      maxAttempts,
+      total,
+      pageDataType: typeof pageData,
+      isArray: Array.isArray(pageData),
+    });
+
+    if (attempt === maxAttempts) {
+      throw new Error(
+        `[AMIS_FETCH_ERROR] Invalid page ${pageIndex} ` +
+        `after ${maxAttempts} attempts`,
+      );
+    }
+
+    const delayMs = attempt * 2000;
+
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, delayMs),
+    );
+  }
+
+  throw new Error("[AMIS_FETCH_ERROR] Unexpected retry state");
+}
 }
